@@ -26,6 +26,3 @@ files in the skill package (e.g., the files for `myskill.skill` are in directory
 - [**load-skill.skill**](load-skill.skill): A skill to load and install other skill files.  Usage:
   `/load-skill [ --install | -i ] SKILLFILE`.  Without `--install`, the agent will query you for
   permission to install the skill.
-
-- [**transcript-saver.skill**](transcript-saver.skill): A skill by Simon Willison to save an HTML
-  transcript of a conversation.
