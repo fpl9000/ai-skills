@@ -1,6 +1,6 @@
 ---
 name: github
-description: Manage GitHub pull requests, issues, and repository listings via the GitHub REST API. Use this skill for operations that plain `git` cannot perform — opening, inspecting, and merging pull requests, and creating, listing, and updating issues — and for enumerating a user's or organization's repositories. For anything involving repository *content* (reading files, writing files, branches, commit history), use `git` directly instead. All scripts use PEP 723 inline metadata for dependencies and run via `uv run`. Requires GITHUB_TOKEN environment variable (a Personal Access Token with appropriate scopes).
+description: Manage GitHub pull requests, issues, and repository listings via the GitHub REST API. Use this skill for operations that plain `git` cannot perform — opening, inspecting, and merging pull requests, and creating, listing, and updating issues — for enumerating a user's or organization's repositories, and for creating tags in sandboxes that refuse `git push` of tags. For anything involving repository *content* (reading files, writing files, branches, commit history), use `git` directly instead. All scripts use PEP 723 inline metadata for dependencies and run via `uv run`. Requires GITHUB_TOKEN environment variable (a Personal Access Token with appropriate scopes).
 ---
 
 # Skill Overview
@@ -18,6 +18,8 @@ Git is a transport for the objects inside a repository. It knows nothing about G
 - Pull requests — opening, listing, inspecting, and merging them
 - Issues — creating, listing, and updating them
 - Repository enumeration — listing the repositories belonging to a user or organization
+
+**The one exception is tag creation.** Tags are refs, so `git tag` plus `git push origin TAG` is normally the right tool. Some sandboxes, though, route `git` through a proxy that refuses tag pushes while still permitting REST API calls to `api.github.com`. For that case only, this skill provides `tag_create.py` (see Tag Operations below). Everywhere `git push` of a tag works, use `git`.
 
 Earlier versions of this skill also included scripts for file, branch, and commit operations. Those were removed because they duplicated `git` less capably. If an agent using this skill has no working `git` — for example, in a sandbox whose network egress permits `api.github.com` but not `github.com` — that agent must fall back to the REST API directly rather than to scripts that no longer exist.
 
@@ -84,6 +86,31 @@ uv run scripts/repo_list.py --type public --sort updated --json
 | `--sort` | Sort by: created, updated, pushed, full_name |
 | `--per-page` | Results per page (max 100, default: 30) |
 | `--page` | Page number (default: 1) |
+| `--json`, `-j` | Output as JSON |
+
+---
+
+## Tag Operations
+
+### Create Tag (`scripts/tag_create.py`)
+
+Creates a tag through the REST API, for agents whose `git push` of tags is refused. By default it makes a lightweight tag (a ref pointing straight at a commit). With `-m/--message` it makes an annotated tag (a tag object carrying the message, the token owner as tagger, and the date, plus the ref pointing at that object).
+
+The script never moves an existing tag: if the tag already exists it exits with an error and changes nothing. A tag created this way fires the same `push` event as `git push`, so workflows triggered by tags will run.
+
+```bash
+uv run scripts/tag_create.py owner/repo v1.0                      # Tag the default branch's head
+uv run scripts/tag_create.py owner/repo v1.0 --ref main           # Tag a branch's head
+uv run scripts/tag_create.py owner/repo v1.0 --ref 9b735af        # Tag a commit (short SHA is fine)
+uv run scripts/tag_create.py owner/repo v1.0 -m "Release 1.0"     # Annotated tag
+```
+
+| Argument | Description |
+|----------|-------------|
+| `repo` | Repository in owner/repo format (required) |
+| `tag` | Name of the tag to create (required) |
+| `--ref`, `-r` | Branch, tag, or commit SHA to tag (default: head of the default branch) |
+| `--message`, `-m` | Make an annotated tag with this message (default: lightweight tag) |
 | `--json`, `-j` | Output as JSON |
 
 ---
@@ -308,7 +335,7 @@ Scripts exit with non-zero status on errors. Common issues:
 - **404 Not Found**: Repository, issue, or pull request doesn't exist (or the token lacks access)
 - **405 Method Not Allowed**: The pull request is not in a mergeable state
 - **409 Conflict**: Head SHA mismatch on merge (the branch moved since it was read), or a merge conflict
-- **422 Validation Failed**: Invalid input — for `pr_create.py`, the most common cause is a head branch that was never pushed to the remote
+- **422 Validation Failed**: Invalid input — for `pr_create.py`, the most common cause is a head branch that was never pushed to the remote; for `tag_create.py`, an invalid tag name
 
 ## Rate Limits
 
